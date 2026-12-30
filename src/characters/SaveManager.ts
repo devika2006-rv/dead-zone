@@ -16,7 +16,7 @@ export function readSaveSnapshot(): SaveSnapshot | null {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SaveSnapshot;
-    if (!parsed || parsed.version !== 1 || !parsed.characters) return null;
+    if (!parsed || (parsed.version !== 1 && parsed.version !== 2) || !parsed.characters) return null;
     return parsed;
   } catch {
     return null;

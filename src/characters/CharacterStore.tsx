@@ -696,18 +696,29 @@ export function CharacterProvider({ children }: { children: ReactNode }) {
 
   const reloadActiveWeapon = useCallback((): boolean => {
     let reloaded = false;
+    let feedback: string | null = null;
     setCharacters((prev) => {
       const c = prev[activeId];
       const wId = c.equipped.weaponItemId;
       if (!wId) return prev;
       const wDef = ITEM_CATALOG[wId];
-      if (!wDef || wDef.weaponType !== 'firearm' || !wDef.ammoItemId || !wDef.magSize) return prev;
+      if (!wDef || wDef.weaponType !== 'firearm' || !wDef.ammoItemId || !wDef.magSize) {
+        feedback = 'Equipped weapon does not require reloading.';
+        return prev;
+      }
       const wEntry = c.inventory.find((i) => i.itemId === wId);
       const ammoEntry = c.inventory.find((i) => i.itemId === wDef.ammoItemId);
-      if (!wEntry || !ammoEntry || ammoEntry.qty <= 0) return prev;
+      if (!wEntry) return prev;
       const curMag = wEntry.ammoInMag ?? 0;
       const need = wDef.magSize - curMag;
-      if (need <= 0) return prev;
+      if (need <= 0) {
+        feedback = 'Magazine is already full.';
+        return prev;
+      }
+      if (!ammoEntry || ammoEntry.qty <= 0) {
+        feedback = 'No spare ammunition in inventory.';
+        return prev;
+      }
       const take = Math.min(need, ammoEntry.qty);
       reloaded = true;
       const nextInv = c.inventory
@@ -727,6 +738,7 @@ export function CharacterProvider({ children }: { children: ReactNode }) {
       };
     });
     if (reloaded) showToast('Weapon reloaded');
+    else if (feedback) showToast(feedback);
     return reloaded;
   }, [activeId, showToast]);
 
@@ -896,7 +908,7 @@ export function CharacterProvider({ children }: { children: ReactNode }) {
       }
       return ok;
     },
-    [characters, activeId, checkpointPos, checkpointYaw, collectedAnchors, storyFlags, showToast]
+    [characters, activeId, characterSelected, checkpointPos, checkpointYaw, collectedAnchors, storyFlags, showToast]
   );
 
   const loadGame = useCallback((): { pos: [number, number, number]; yaw: number; pitch: number } | null => {

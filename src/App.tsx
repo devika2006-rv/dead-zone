@@ -341,6 +341,16 @@ export function App() {
 
   const handleQuickHeal = useCallback(() => {
     if (!characterSelected || activeState.injuries.dead) return;
+    const needsMed =
+      activeState.injuries.bleeding ||
+      activeState.injuries.fracture ||
+      activeState.health < 98 ||
+      activeState.needs.infection > 5 ||
+      activeState.injuries.pain > 10;
+    if (!needsMed) {
+      showToast('No medical treatment needed right now.');
+      return;
+    }
     const inv = activeState.inventory;
     const has = (id: string) => inv.some((i) => i.itemId === id && i.qty > 0);
     let pick: string | null = null;
