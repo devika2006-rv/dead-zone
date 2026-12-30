@@ -401,6 +401,12 @@ export function App() {
     setPauseOpen(true);
   }, [releasePointerLock]);
 
+  const handleResumeFromPause = useCallback(() => {
+    setPauseOpen(false);
+    // Request pointer lock synchronously inside the fresh Resume button click gesture
+    requestCanvasPointerLock();
+  }, [requestCanvasPointerLock]);
+
   const handleReturnToMainMenu = useCallback(() => {
     releasePointerLock();
     setPauseOpen(false);
@@ -563,6 +569,10 @@ export function App() {
         return;
       }
       if (pauseOpen) return;
+
+      if (e.code === 'Enter' || e.code === 'Backspace') {
+        e.preventDefault();
+      }
 
       if (e.code === 'KeyB' && !drivingRef.current) {
         handleQuickMelee();
@@ -796,6 +806,7 @@ export function App() {
           poseOverride={poseOverride}
           speedMult={speedMult}
           canRun={canRun}
+          mouseSensitivity={gameSettings.mouseSensitivity ?? 1}
           collectedAnchors={collectedAnchors}
           onPoseSync={syncActiveTransform}
           onMovementSnapshot={setActiveMovementSnapshot}
@@ -807,6 +818,7 @@ export function App() {
           onInspectTrigger={handleInspectTrigger}
           onQuickSwitchTrigger={handleQuickSwitchTrigger}
           onCycleWeapon={handleCycleWeapon}
+          onPointerUnlockByUser={handleOpenPause}
           profiles={profiles}
           characters={characters}
           activeId={activeId}
@@ -959,7 +971,7 @@ export function App() {
         characterSelected={characterSelected}
         characterName={activeProfile.name}
         zoneName={telemetry.zoneName}
-        onResume={() => setPauseOpen(false)}
+        onResume={handleResumeFromPause}
         onOpenInventory={() => { setPauseOpen(false); handleTogglePanel('inventory'); }}
         onOpenMap={() => { setPauseOpen(false); handleOpenHub('map'); }}
         onOpenMissions={() => { setPauseOpen(false); handleOpenHub('missions'); }}

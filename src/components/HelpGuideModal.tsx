@@ -173,9 +173,14 @@ export function HelpGuideModal({ open, onClose, isGameplayPaused }: HelpGuideMod
                 <Footprints size={15} /> Movement Controls
               </h3>
               <ControlRow
+                keys={['↑', '↓', '←', '→']}
+                title="Primary Move (Arrow Keys)"
+                desc="Primary accessible movement: Up (forward), Down (backward), Left (strafe left), Right (strafe right). Supports smooth diagonal movement relative to the camera."
+              />
+              <ControlRow
                 keys={['W', 'A', 'S', 'D']}
-                title="Walk / Move"
-                desc="Move forward, left, backward, and right (Arrow keys are also supported). Navigate physically through doorways, corridors, staircases, and town streets."
+                title="Alternative Move (WASD)"
+                desc="Classic FPS movement keys remain fully supported alongside Arrow Keys."
               />
               <ControlRow
                 keys={['Shift']}
@@ -188,12 +193,12 @@ export function HelpGuideModal({ open, onClose, isGameplayPaused }: HelpGuideMod
                 desc="Jump when grounded with sufficient overhead clearance. Cannot jump while airborne or sitting."
               />
               <ControlRow
-                keys={['Ctrl']}
+                keys={['C', 'Ctrl']}
                 title="Crouch"
                 desc="Toggle crouched posture to lower camera and collision height, move quietly, and train Stealth. Standing up checks overhead clearance automatically."
               />
               <ControlRow
-                keys={['C']}
+                keys={['Shift + C']}
                 title="Crawl / Prone"
                 desc="Toggle prone crawling close to the ground for low spaces. Slower than crouching and checks headroom before standing or rising."
               />
@@ -209,8 +214,8 @@ export function HelpGuideModal({ open, onClose, isGameplayPaused }: HelpGuideMod
               />
               <ControlRow
                 keys={['Esc']}
-                title="Pause Menu / Close Panel"
-                desc="Closes any open panel first; otherwise opens the Pause Menu (Resume, Inventory, Map, Missions, Status, Companions, Audio, Help, Save Game, Main Menu) and freezes simulation."
+                title="Pause Menu & Resume Lock"
+                desc="Releases pointer lock, shows the cursor, and opens the Pause Menu (freezing simulation and camera). Clicking Resume restores pointer lock immediately without losing position or state."
               />
             </section>
 
@@ -220,19 +225,19 @@ export function HelpGuideModal({ open, onClose, isGameplayPaused }: HelpGuideMod
                 <Crosshair size={15} /> Combat &amp; Weapons
               </h3>
               <ControlRow
-                keys={['LMB', 'G']}
-                title="Fire / Melee Swing"
-                desc="With pointer lock active, press Left Mouse Button (or G when drag-looking) to fire the 9mm Service Pistol (recoil, muzzle flash, ammo consumption, wear) or swing your equipped melee weapon."
+                keys={['Enter', 'LMB', 'G']}
+                title="Shoot / Fire Weapon"
+                desc="Press Enter (primary), Left Mouse Button, or G to fire your equipped firearm (recoil, muzzle flash, ammo consumption, wear) or use the right-side SHOOT button for smart target lock."
+              />
+              <ControlRow
+                keys={['Backspace', 'R']}
+                title="Reload Firearm"
+                desc="Press Backspace (primary) or R to reload your equipped firearm from spare inventory rounds."
               />
               <ControlRow
                 keys={['RMB', 'V']}
                 title="Aim Down Sights (ADS)"
                 desc="Hold Right Mouse Button (or V) while holding the 9mm Service Pistol to raise iron sights to eye center with focused zoom."
-              />
-              <ControlRow
-                keys={['R']}
-                title="Reload Firearm"
-                desc="Reloads the equipped 9mm Service Pistol using 9mm Rounds from your inventory, plays reload animation/audio, and increases Shooting skill XP."
               />
               <ControlRow
                 keys={['Q']}

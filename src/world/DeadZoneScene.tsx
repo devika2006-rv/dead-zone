@@ -39,6 +39,7 @@ interface DeadZoneSceneProps {
   poseOverride: PoseOverride | null;
   speedMult: number;
   canRun: boolean;
+  mouseSensitivity?: number;
   collectedAnchors: string[];
   onPoseSync: (x: number, feetY: number, z: number, yaw: number, pitch: number) => void;
   onMovementSnapshot: (
@@ -57,6 +58,7 @@ interface DeadZoneSceneProps {
   onInspectTrigger: () => void;
   onQuickSwitchTrigger: (slotIndex: number) => void;
   onCycleWeapon?: (dir: 1 | -1) => void;
+  onPointerUnlockByUser?: () => void;
   profiles: CharacterProfile[];
   characters: Record<string, CharacterRuntimeState>;
   activeId: string;
@@ -111,6 +113,7 @@ export const DeadZoneScene = memo(function DeadZoneScene({
   poseOverride,
   speedMult,
   canRun,
+  mouseSensitivity = 1,
   collectedAnchors,
   onPoseSync,
   onMovementSnapshot,
@@ -122,6 +125,7 @@ export const DeadZoneScene = memo(function DeadZoneScene({
   onInspectTrigger,
   onQuickSwitchTrigger,
   onCycleWeapon,
+  onPointerUnlockByUser,
   profiles,
   characters,
   activeId,
@@ -231,6 +235,7 @@ export const DeadZoneScene = memo(function DeadZoneScene({
         poseOverride={poseOverride}
         speedMult={speedMult}
         canRun={canRun}
+        mouseSensitivity={mouseSensitivity}
         collectedAnchors={collectedAnchors}
         onPoseSync={onPoseSync}
         onMovementSnapshot={onMovementSnapshot}
@@ -242,6 +247,7 @@ export const DeadZoneScene = memo(function DeadZoneScene({
         onInspectTrigger={onInspectTrigger}
         onQuickSwitchTrigger={onQuickSwitchTrigger}
         onCycleWeapon={onCycleWeapon}
+        onPointerUnlockByUser={onPointerUnlockByUser}
       />
       {active && (
         <FirstPersonHands

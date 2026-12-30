@@ -33,6 +33,7 @@ interface FirstPersonControllerProps {
   poseOverride?: PoseOverride | null;
   speedMult?: number;
   canRun?: boolean;
+  mouseSensitivity?: number;
   collectedAnchors?: string[];
   onPoseSync?: (x: number, feetY: number, z: number, yaw: number, pitch: number) => void;
   onMovementSnapshot?: (
@@ -51,6 +52,7 @@ interface FirstPersonControllerProps {
   onInspectTrigger?: () => void;
   onQuickSwitchTrigger?: (slotIndex: number) => void;
   onCycleWeapon?: (dir: 1 | -1) => void;
+  onPointerUnlockByUser?: () => void;
 }
 
 declare global {
@@ -88,6 +90,7 @@ export function FirstPersonController({
   poseOverride = null,
   speedMult = 1,
   canRun = true,
+  mouseSensitivity = 1,
   collectedAnchors = [],
   onPoseSync,
   onMovementSnapshot,
@@ -99,6 +102,7 @@ export function FirstPersonController({
   onInspectTrigger,
   onQuickSwitchTrigger,
   onCycleWeapon,
+  onPointerUnlockByUser,
 }: FirstPersonControllerProps) {
   const { camera, scene, gl } = useThree();
 
@@ -146,6 +150,9 @@ export function FirstPersonController({
   speedMultRef.current = speedMult;
   const canRunRef = useRef(canRun);
   canRunRef.current = canRun;
+  const mouseSensRef = useRef(mouseSensitivity);
+  mouseSensRef.current = mouseSensitivity;
+  const wasLockedRef = useRef(false);
 
   // Posture & movement state machine
   const postureRef = useRef<Posture>('stand');
@@ -256,7 +263,7 @@ export function FirstPersonController({
     const pz = posZRef.current;
     const fy = feetYRef.current;
 
-    if (code === 'KeyR') {
+    if (code === 'KeyR' || code === 'Backspace') {
       onReloadTrigger?.();
       return;
     }
@@ -271,7 +278,7 @@ export function FirstPersonController({
       return;
     }
 
-    if (code === 'KeyG') {
+    if (code === 'KeyG' || code === 'Enter') {
       onFireTrigger?.();
       return;
     }
@@ -335,22 +342,39 @@ export function FirstPersonController({
     }
 
     if (code === 'KeyC') {
-      if (postureRef.current === 'crawl') {
+      if (keysRef.current['ShiftLeft'] || keysRef.current['ShiftRight']) {
+        // Shift + C toggles prone crawling
+        if (postureRef.current === 'crawl') {
+          if (collision.hasHeadroom(px, pz, fy, PLAYER.height)) {
+            postureRef.current = 'stand';
+            headroomBlockedRef.current = false;
+            sound.playClothShift();
+          } else {
+            headroomBlockedRef.current = true;
+          }
+        } else {
+          postureRef.current = 'crawl';
+          headroomBlockedRef.current = false;
+          sound.playCrawlScrape(surfaceRef.current);
+        }
+      } else if (postureRef.current === 'crouch' || postureRef.current === 'crawl') {
         if (collision.hasHeadroom(px, pz, fy, PLAYER.height)) {
           postureRef.current = 'stand';
           headroomBlockedRef.current = false;
           sound.playClothShift();
-        } else if (collision.hasHeadroom(px, pz, fy, PLAYER.crouchHeight)) {
-          postureRef.current = 'crouch';
-          headroomBlockedRef.current = true;
-          sound.playClothShift();
         } else {
           headroomBlockedRef.current = true;
         }
+      } else if (postureRef.current === 'sit') {
+        if (collision.hasHeadroom(px, pz, fy, PLAYER.crouchHeight)) {
+          postureRef.current = 'crouch';
+          sound.playSitCreak(seatedOnFurnitureRef.current);
+          seatedOnFurnitureRef.current = false;
+        }
       } else {
-        postureRef.current = 'crawl';
+        postureRef.current = 'crouch';
         headroomBlockedRef.current = false;
-        sound.playCrawlScrape(surfaceRef.current);
+        sound.playClothShift();
       }
     }
 
@@ -407,6 +431,15 @@ export function FirstPersonController({
     camera.rotation.x = pitchRef.current;
   }, [camera]);
 
+  // Clear held keys & drag state immediately whenever controls disable (prevents stuck movement/firing)
+  useEffect(() => {
+    if (!controlsEnabled) {
+      keysRef.current = {};
+      dragRef.current = false;
+      jumpPressedLockRef.current = false;
+    }
+  }, [controlsEnabled]);
+
   // Keyboard, Pointer Lock & drag-look fallback listeners
   useEffect(() => {
     const dom = gl.domElement;
@@ -414,7 +447,20 @@ export function FirstPersonController({
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
-      if (controlsEnabled && ['Space', 'ControlLeft', 'ControlRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) {
+      if (
+        controlsEnabled &&
+        [
+          'Space',
+          'ControlLeft',
+          'ControlRight',
+          'ArrowUp',
+          'ArrowDown',
+          'ArrowLeft',
+          'ArrowRight',
+          'Enter',
+          'Backspace',
+        ].includes(e.code)
+      ) {
         e.preventDefault();
       }
       if (!controlsEnabled) return;
@@ -436,14 +482,21 @@ export function FirstPersonController({
     };
     const onPointerLockChange = () => {
       const locked = document.pointerLockElement === dom;
+      const unlockedByUser = wasLockedRef.current && !locked;
+      wasLockedRef.current = locked;
       lockedRef.current = locked;
       onLockChange(locked);
+      if (unlockedByUser && active && controlsEnabled) {
+        keysRef.current = {};
+        dragRef.current = false;
+        onPointerUnlockByUser?.();
+      }
     };
     const onMouseMove = (e: MouseEvent) => {
       if (!active || !controlsEnabled) return;
       if (lockedRef.current || dragRef.current) {
         if (dragRef.current) dragDistRef.current += Math.hypot(e.movementX, e.movementY);
-        const sens = 0.0022;
+        const sens = 0.0022 * Math.max(0.35, Math.min(2.4, mouseSensRef.current));
         yawRef.current -= e.movementX * sens;
         pitchRef.current = Math.max(-1.32, Math.min(1.32, pitchRef.current - e.movementY * sens));
       }

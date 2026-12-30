@@ -81,6 +81,7 @@ export interface GameSettings {
   colorblindMode: ColorblindMode;
   textScale: number; // 0.9 – 1.15
   timeCycleEnabled: boolean;
+  mouseSensitivity: number; // 0.4 – 2.2
 }
 
 export type EndingId = null | 'expose_truth' | 'seal_district' | 'rebuild_haven';

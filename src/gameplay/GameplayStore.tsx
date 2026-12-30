@@ -30,6 +30,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   colorblindMode: 'none',
   textScale: 1.0,
   timeCycleEnabled: true,
+  mouseSensitivity: 1.0,
 };
 
 interface GameplayContextValue {

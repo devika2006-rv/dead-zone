@@ -391,6 +391,23 @@ export function GameplayPanels({
                   </div>
                 </div>
 
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, letterSpacing: '0.2em', color: '#8fa4bc' }}>
+                    <span>MOUSE SENSITIVITY</span>
+                    <span style={{ color: '#e6eff8' }}>{(g.settings.mouseSensitivity ?? 1).toFixed(2)}×</span>
+                  </div>
+                  <input
+                    id="settings-mouse-sens"
+                    type="range"
+                    min={0.4}
+                    max={2.2}
+                    step={0.05}
+                    value={g.settings.mouseSensitivity ?? 1}
+                    onChange={(e) => g.updateSettings({ mouseSensitivity: Number(e.target.value) })}
+                    style={{ width: '100%', accentColor: '#88b6e6' }}
+                  />
+                </div>
+
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <button className="dz-tool-btn" style={{ height: 28, fontSize: 9 }} onClick={() => g.updateSettings({ showCompass: !g.settings.showCompass })}>
                     Compass: {g.settings.showCompass ? 'ON' : 'OFF'}
