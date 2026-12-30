@@ -237,60 +237,39 @@ export function TouchControls({
         </button>
       </div>
 
-      {/* Right-side combat cluster */}
-      <div style={{ position: 'fixed', right: 20, bottom: 24, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 10, pointerEvents: 'auto' }}>
+      {/* Compact left-bottom secondary controls (main 6 actions live in right-side ActionBar!) */}
+      <div style={{ position: 'fixed', left: 158, bottom: 28, display: 'flex', flexDirection: 'column', gap: 8, pointerEvents: 'auto' }}>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button style={padBtn} onClick={onPause}>
-            <Pause size={15} />
-          </button>
-          <button style={padBtn} onClick={onFlashlight}>
-            <Flashlight size={15} />
-          </button>
-          <button style={padBtn} onClick={onHeal}>
-            <Heart size={15} />
-          </button>
-          <button style={padBtn} onClick={onSwitchWeapon}>
-            <span>SWAP</span>
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <button style={padBtn} onClick={onInteract}>
-            <Hand size={15} />
-          </button>
-          <button style={padBtn} onClick={onReload}>
-            <RotateCw size={15} />
-          </button>
-          <button style={padBtn} onClick={onMelee}>
-            <span>MELEE</span>
-          </button>
-          <button style={padBtn} onClick={onJump}>
-            <ArrowUp size={16} />
-          </button>
-        </div>
-
-        <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
           <button
-            style={{ ...padBtn, width: 56, height: 56 }}
+            style={padBtn}
+            onPointerDown={(e) => e.stopPropagation()}
             onTouchStart={() => onAimChange(true)}
             onTouchEnd={() => onAimChange(false)}
           >
-            <Crosshair size={18} />
+            <Crosshair size={16} />
           </button>
           <button
-            id="touch-fire-btn"
-            style={{
-              ...padBtn,
-              width: 72,
-              height: 72,
-              background: 'rgba(138, 32, 28, 0.78)',
-              borderColor: 'rgba(240, 145, 130, 0.85)',
-              fontWeight: 700,
-              fontSize: 11,
-            }}
-            onClick={onFire}
+            style={padBtn}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onJump}
           >
-            FIRE
+            <ArrowUp size={16} />
+          </button>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            style={padBtn}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onSwitchWeapon}
+          >
+            <span>SWAP</span>
+          </button>
+          <button
+            style={padBtn}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onPause}
+          >
+            <Pause size={15} />
           </button>
         </div>
       </div>

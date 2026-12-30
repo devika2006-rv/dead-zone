@@ -23,6 +23,7 @@ import type { VehicleTelemetry } from '../gameplay/DrivableVehicle';
 import type { DynamicWeather } from '../gameplay/types';
 import type { ZombieAudioManager } from '../zombies/zombieAudio';
 import type { ZombieHitResult } from '../zombies/types';
+import type { TargetedZombieInfo } from '../components/ActionBar';
 import type { CharacterProfile, CharacterRuntimeState } from '../characters/types';
 import type { SoundEngine } from './audio/SoundEngine';
 import type { MovementState, PlayerTelemetry } from '../types/world';
@@ -72,6 +73,7 @@ interface DeadZoneSceneProps {
   reloadSignal: number;
   interactSignal: number;
   fireSignal: number;
+  assistedFireSignal?: number;
   meleeSignal?: number;
   inspectSignal: number;
   paused?: boolean;
@@ -80,6 +82,7 @@ interface DeadZoneSceneProps {
   onNearSelectStationChange: (near: boolean) => void;
   onPlayerDamaged: (damage: number, part: 'torso' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg', bleed: boolean, infection: number) => void;
   onZombieHit: (res: ZombieHitResult) => void;
+  onTargetZombieChange?: (t: TargetedZombieInfo | null) => void;
   driving: boolean;
   onNearVehicleChange: (near: boolean) => void;
   onVehicleTelemetry: (t: VehicleTelemetry) => void;
@@ -135,6 +138,7 @@ export const DeadZoneScene = memo(function DeadZoneScene({
   reloadSignal,
   interactSignal,
   fireSignal,
+  assistedFireSignal = 0,
   meleeSignal = 0,
   inspectSignal,
   paused = false,
@@ -143,6 +147,7 @@ export const DeadZoneScene = memo(function DeadZoneScene({
   onNearSelectStationChange,
   onPlayerDamaged,
   onZombieHit,
+  onTargetZombieChange,
   driving,
   onNearVehicleChange,
   onVehicleTelemetry,
@@ -286,11 +291,13 @@ export const DeadZoneScene = memo(function DeadZoneScene({
         weaponItemId={characterSelected ? activeWeaponItemId : null}
         weaponDamage={activeWeaponDamage}
         fireSignal={fireSignal}
+        assistedFireSignal={assistedFireSignal}
         meleeSignal={meleeSignal}
         decoyEvent={decoyEvent}
         companionNodesRef={companionNodesRef}
         onPlayerDamaged={onPlayerDamaged}
         onHitConfirm={onZombieHit}
+        onTargetChange={onTargetZombieChange}
       />
     </>
   );

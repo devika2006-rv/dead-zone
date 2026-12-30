@@ -13,6 +13,8 @@ import { CompassAndObjectiveHUD } from './components/CompassAndObjectiveHUD';
 import { GameplayPanels } from './components/GameplayPanels';
 import { PauseMenuModal } from './components/PauseMenuModal';
 import { TouchControls } from './components/TouchControls';
+import { ActionBar } from './components/ActionBar';
+import type { TargetedZombieInfo } from './components/ActionBar';
 import { useGameplay } from './gameplay/GameplayStore';
 import type { GameplayTab } from './gameplay/types';
 import type { VehicleTelemetry } from './gameplay/DrivableVehicle';
@@ -92,6 +94,8 @@ export function App() {
   const [hubTab, setHubTab] = useState<GameplayTab>('missions');
   const [pauseOpen, setPauseOpen] = useState(false);
   const [meleeSignal, setMeleeSignal] = useState(0);
+  const [assistedFireSignal, setAssistedFireSignal] = useState(0);
+  const [targetZombie, setTargetZombie] = useState<TargetedZombieInfo | null>(null);
   const [driving, setDriving] = useState(false);
   const [nearVehicle, setNearVehicle] = useState(false);
   const [vehicleTel, setVehicleTel] = useState<VehicleTelemetry | null>(null);
@@ -338,6 +342,23 @@ export function App() {
     setMeleeSignal((n) => n + 1);
     charAudio.playMeleeSwing();
   }, [characterSelected, activeState.injuries.dead, charAudio]);
+
+  const handleAssistedShoot = useCallback(() => {
+    if (!characterSelected || drivingRef.current || activeState.injuries.dead) return;
+    const res = fireActiveWeapon();
+    if (res.fired) {
+      const indoors = telemetry.floor !== null || telemetry.acoustic === 'town_interior';
+      if (res.isMelee) {
+        setMeleeSignal((n) => n + 1);
+        charAudio.playMeleeSwing();
+      } else {
+        setAssistedFireSignal((n) => n + 1);
+        charAudio.playGunshot(indoors);
+      }
+    } else if (res.empty) {
+      charAudio.playEmptyClick();
+    }
+  }, [characterSelected, activeState.injuries.dead, fireActiveWeapon, charAudio, telemetry.floor, telemetry.acoustic]);
 
   const handleQuickHeal = useCallback(() => {
     if (!characterSelected || activeState.injuries.dead) return;
@@ -676,7 +697,10 @@ export function App() {
 
   const handleZombieHit = useCallback(
     (res: ZombieHitResult) => {
-      if (!res.hit) return;
+      if (!res.hit) {
+        showToast('Missed — no target in range.');
+        return;
+      }
       if (res.killed) {
         const isBoss =
           res.archetypeName === 'The Chief Surgeon' || res.archetypeName === 'Sergeant Hollow';
@@ -684,10 +708,19 @@ export function App() {
         showToast(`${res.archetypeName ?? 'Infected'} neutralized.`);
       } else if (res.part === 'head') {
         showToast(`HEADSHOT · -${res.damage}`);
+      } else {
+        showToast(`HIT ${res.archetypeName ?? 'Infected'} · -${res.damage} HP`);
       }
     },
     [recordKill, showToast]
   );
+
+  const medCount = useMemo(() => {
+    if (!characterSelected) return 0;
+    return activeState.inventory
+      .filter((i) => ['bandage', 'first_aid_kit', 'antibiotics', 'painkillers'].includes(i.itemId))
+      .reduce((sum, i) => sum + i.qty, 0);
+  }, [characterSelected, activeState.inventory]);
 
   const colorblindFilter =
     gameSettings.colorblindMode === 'deuteranopia'
@@ -790,6 +823,7 @@ export function App() {
           reloadSignal={reloadSignal}
           interactSignal={interactSignal}
           fireSignal={fireSignal}
+          assistedFireSignal={assistedFireSignal}
           meleeSignal={meleeSignal}
           inspectSignal={inspectSignal}
           paused={simPaused}
@@ -798,6 +832,7 @@ export function App() {
           onNearSelectStationChange={setNearSelectStation}
           onPlayerDamaged={handlePlayerDamaged}
           onZombieHit={handleZombieHit}
+          onTargetZombieChange={setTargetZombie}
           driving={driving}
           onNearVehicleChange={setNearVehicle}
           onVehicleTelemetry={setVehicleTel}
@@ -869,6 +904,36 @@ export function App() {
         onOpenAudioSettings={handleOpenAudioSettings}
         onOpenHub={() => handleOpenHub('missions')}
         onOpenPause={handleOpenPause}
+      />
+
+      <ActionBar
+        visible={entered && !selectionOpen && !simPaused && !driving && panel === null && !activeState.injuries.dead}
+        characterSelected={characterSelected}
+        hasFirearm={activeState.equipped.weaponItemId === 'pistol_9mm'}
+        ammoInMag={weaponHud?.ammoInMag ?? 0}
+        magSize={weaponHud?.magSize ?? 12}
+        reserveAmmo={weaponHud?.reserveAmmo ?? 0}
+        medCount={medCount}
+        flashlightOn={flashlightOn}
+        interactReady={Boolean(nearSelectStation || nearAnchor || nearVehicle || nearCompanionId)}
+        interactHint={
+          nearSelectStation
+            ? 'Choose Your Character (E)'
+            : nearVehicle
+            ? 'Drive Utility SUV (E)'
+            : nearAnchor
+            ? `Collect ${nearAnchor.label} (E)`
+            : nearCompanionName
+            ? `Talk to ${nearCompanionName} (T)`
+            : 'Interact (E)'
+        }
+        targetZombie={targetZombie}
+        onAttack={handleQuickMelee}
+        onShoot={handleAssistedShoot}
+        onReload={handleReloadTrigger}
+        onHeal={handleQuickHeal}
+        onFlashlight={handleToggleFlashlightClick}
+        onInteract={handleInteractTrigger}
       />
 
       <TouchControls

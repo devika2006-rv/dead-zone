@@ -4,6 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { CollisionWorld } from '../world/collision/CollisionWorld';
 import type { CompanionCombatNode } from '../characters/CompanionSystem';
+import type { TargetedZombieInfo } from '../components/ActionBar';
 import { ZOMBIE_ARCHETYPES, ZOMBIE_SPAWN_PLAN } from './zombieRoster';
 import { animateZombieRig, buildZombieRig } from './zombieModelBuilder';
 import type { ZombieRig } from './zombieModelBuilder';
@@ -63,11 +64,13 @@ interface ZombieSystemProps {
   weaponItemId: string | null;
   weaponDamage: number;
   fireSignal: number;
+  assistedFireSignal?: number;
   meleeSignal?: number;
   decoyEvent?: { x: number; y: number; z: number; rev: number } | null;
   companionNodesRef?: MutableRefObject<CompanionCombatNode[]>;
   onPlayerDamaged: (damage: number, part: 'torso' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg', bleed: boolean, infection: number) => void;
   onHitConfirm: (res: ZombieHitResult) => void;
+  onTargetChange?: (t: TargetedZombieInfo | null) => void;
 }
 
 declare global {
@@ -95,21 +98,27 @@ export function ZombieSystem({
   weaponItemId,
   weaponDamage,
   fireSignal,
+  assistedFireSignal = 0,
   meleeSignal = 0,
   decoyEvent = null,
   companionNodesRef,
   onPlayerDamaged,
   onHitConfirm,
+  onTargetChange,
 }: ZombieSystemProps) {
   const { camera, scene } = useThree();
   const groupRef = useRef<THREE.Group>(null);
   const muzzleLightRef = useRef<THREE.PointLight>(null);
+  const targetRingRef = useRef<THREE.Mesh>(null);
+  const targetTimerRef = useRef(0);
+  const lastTargetKeyRef = useRef<string>('');
   const muzzleTimerRef = useRef(0);
   const compAttackCdRef = useRef(1.8);
   const entitiesRef = useRef<ZombieEntity[]>([]);
   const bloodBurstsRef = useRef<BloodBurst[]>([]);
   const bloodDecalsRef = useRef<THREE.Mesh[]>([]);
   const lastFireRef = useRef(fireSignal);
+  const lastAssistedFireRef = useRef(assistedFireSignal);
   const lastMeleeRef = useRef(meleeSignal);
   const lastDecoyRevRef = useRef(decoyEvent?.rev ?? 0);
   const raycasterRef = useRef(new THREE.Raycaster());
@@ -237,50 +246,126 @@ export function ZombieSystem({
     }
   };
 
-  // Dedicated quick-melee / shove (B or touch Melee button) — works even while holding a firearm
-  useEffect(() => {
-    if (!active || paused || meleeSignal === lastMeleeRef.current) return;
-    lastMeleeRef.current = meleeSignal;
+  // Shared helper: find nearest visible, wall-unoccluded zombie inside forward cone
+  const findSmartTarget = (maxRange: number, minDot: number): { entity: ZombieEntity; dist: number } | null => {
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-    let hitAny = false;
+    let best: ZombieEntity | null = null;
+    let bestScore = Infinity;
+    let bestDist = 0;
     for (const z of entitiesRef.current) {
       if (z.state === 'dead') continue;
-      if (Math.abs(z.y - (camera.position.y - 1.6)) > 2.4) continue;
+      if (Math.abs(z.y - (camera.position.y - 1.6)) > 2.9) continue;
       const dx = z.x - camera.position.x;
       const dz = z.z - camera.position.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > 2.75) continue;
+      if (dist > maxRange) continue;
       const dot = (dx * fwd.x + dz * fwd.z) / Math.max(0.01, dist);
-      if (dot < 0.25 && dist > 1.25) continue;
-      if (!collision.hasLineOfSight(camera.position.x, camera.position.y, camera.position.z, z.x, z.y + 1.1, z.z)) continue;
-      hitAny = true;
-      const dmg = weaponItemId && weaponItemId !== 'pistol_9mm' ? Math.max(20, weaponDamage) : 20;
-      z.hp = Math.max(0, z.hp - dmg);
-      spawnBloodBurst(new THREE.Vector3(z.x, z.y + 1.25, z.z), 5);
-      // Knockback shove
-      const kRes = collision.resolveHorizontal(z.x + (dx / Math.max(0.1, dist)) * 0.65, z.z + (dz / Math.max(0.1, dist)) * 0.65, z.y, 0.34, 1.72);
-      z.x = kRes.x;
-      z.z = kRes.z;
-      if (z.hp <= 0) {
-        z.state = 'dead';
-        z.deadAt = performance.now() / 1000;
-        z.stateTimer = 0;
-        audio.playVocal(z.arch, [z.x, z.y + 1.4, z.z], 'death');
-      } else {
-        z.state = 'stagger';
-        z.stateTimer = 0;
-        audio.playVocal(z.arch, [z.x, z.y + 1.4, z.z], 'hit');
+      if (dot < minDot && dist > 2.2) continue;
+      if (!collision.hasLineOfSight(camera.position.x, camera.position.y, camera.position.z, z.x, z.y + 1.15, z.z)) {
+        continue;
       }
-      onHitConfirm({
-        hit: true,
-        part: 'torso',
-        damage: dmg,
-        killed: z.hp <= 0,
-        archetypeName: z.arch.name,
-      });
-      if (hitAny) break;
+      const score = dist * (1.25 - Math.max(0, dot) * 0.45);
+      if (score < bestScore) {
+        bestScore = score;
+        best = z;
+        bestDist = dist;
+      }
     }
-  }, [meleeSignal, active, paused, camera, collision, weaponItemId, weaponDamage, audio, onHitConfirm]);
+    return best ? { entity: best, dist: bestDist } : null;
+  };
+
+  // Dedicated smart melee attack (ATTACK button or B) — generous 4.0m cone, blocked by walls
+  useEffect(() => {
+    if (!active || paused || meleeSignal === lastMeleeRef.current) return;
+    lastMeleeRef.current = meleeSignal;
+    const hit = findSmartTarget(4.0, 0.05);
+    if (!hit) {
+      onHitConfirm({ hit: false, part: 'torso', damage: 0, killed: false });
+      return;
+    }
+    const z = hit.entity;
+    const dx = z.x - camera.position.x;
+    const dz = z.z - camera.position.z;
+    const dist = Math.max(0.1, hit.dist);
+    const dmg = weaponItemId && weaponItemId !== 'pistol_9mm' ? Math.max(24, weaponDamage) : 22;
+    z.hp = Math.max(0, z.hp - dmg);
+    spawnBloodBurst(new THREE.Vector3(z.x, z.y + 1.25, z.z), 6);
+    const kRes = collision.resolveHorizontal(z.x + (dx / dist) * 0.75, z.z + (dz / dist) * 0.75, z.y, 0.34, 1.72);
+    z.x = kRes.x;
+    z.z = kRes.z;
+    if (z.hp <= 0) {
+      z.state = 'dead';
+      z.deadAt = performance.now() / 1000;
+      z.stateTimer = 0;
+      audio.playVocal(z.arch, [z.x, z.y + 1.4, z.z], 'death');
+      if (bloodDecalsRef.current.length < 36 && groupRef.current) {
+        const decal = new THREE.Mesh(sharedMats.decalGeo, sharedMats.decalMat);
+        decal.rotation.x = -Math.PI / 2;
+        decal.position.set(z.x, z.y + 0.018, z.z);
+        groupRef.current.add(decal);
+        bloodDecalsRef.current.push(decal);
+      }
+      const deadList = entitiesRef.current.filter((e) => e.state === 'dead').sort((a, b) => a.deadAt - b.deadAt);
+      if (deadList.length > MAX_CORPSES) deadList[0].rig.root.visible = false;
+    } else {
+      z.state = 'stagger';
+      z.stateTimer = 0;
+      audio.playVocal(z.arch, [z.x, z.y + 1.4, z.z], 'hit');
+    }
+    onHitConfirm({
+      hit: true,
+      part: 'torso',
+      damage: dmg,
+      killed: z.hp <= 0,
+      archetypeName: z.arch.name,
+    });
+  }, [meleeSignal, active, paused, camera, collision, weaponItemId, weaponDamage, audio, onHitConfirm, sharedMats]);
+
+  // Assisted aim shooting (SHOOT button on Action Bar) — smart locks nearest visible zombie (still blocked by walls!)
+  useEffect(() => {
+    if (!active || paused || assistedFireSignal === lastAssistedFireRef.current) return;
+    lastAssistedFireRef.current = assistedFireSignal;
+    if (!weaponItemId || weaponItemId !== 'pistol_9mm') return;
+    muzzleTimerRef.current = 0.065;
+    emitNoiseAlert(camera.position.x, camera.position.y - 1.65, camera.position.z, 46, true);
+    const hit = findSmartTarget(28, 0.35);
+    if (!hit) {
+      onHitConfirm({ hit: false, part: 'torso', damage: 0, killed: false });
+      return;
+    }
+    const z = hit.entity;
+    const dmg = Math.max(12, Math.round(weaponDamage * (z.arch.isArmored ? 0.8 : 1.0)));
+    z.hp = Math.max(0, z.hp - dmg);
+    spawnBloodBurst(new THREE.Vector3(z.x, z.y + 1.32, z.z), 8);
+    if (z.hp <= 0) {
+      z.state = 'dead';
+      z.deadAt = performance.now() / 1000;
+      z.stateTimer = 0;
+      audio.playVocal(z.arch, [z.x, z.y + 1.4, z.z], 'death');
+      if (bloodDecalsRef.current.length < 36 && groupRef.current) {
+        const decal = new THREE.Mesh(sharedMats.decalGeo, sharedMats.decalMat);
+        decal.rotation.x = -Math.PI / 2;
+        decal.position.set(z.x, z.y + 0.018, z.z);
+        groupRef.current.add(decal);
+        bloodDecalsRef.current.push(decal);
+      }
+      const deadList = entitiesRef.current.filter((e) => e.state === 'dead').sort((a, b) => a.deadAt - b.deadAt);
+      if (deadList.length > MAX_CORPSES) deadList[0].rig.root.visible = false;
+    } else {
+      z.targetX = camera.position.x;
+      z.targetZ = camera.position.z;
+      z.state = 'stagger';
+      z.stateTimer = 0;
+      audio.playVocal(z.arch, [z.x, z.y + 1.4, z.z], 'hit');
+    }
+    onHitConfirm({
+      hit: true,
+      part: 'torso',
+      damage: dmg,
+      killed: z.hp <= 0,
+      archetypeName: z.arch.name,
+    });
+  }, [assistedFireSignal, active, paused, camera, collision, weaponItemId, weaponDamage, audio, onHitConfirm, sharedMats]);
 
   // Lure nearby zombies toward a thrown stealth decoy (Z)
   useEffect(() => {
@@ -374,7 +459,8 @@ export function ZombieSystem({
       });
       return;
     }
-  }, [active, paused, fireSignal, weaponItemId, weaponDamage, camera, audio, onHitConfirm, sharedMats]);
+    onHitConfirm({ hit: false, part: 'torso', damage: 0, killed: false });
+  }, [active, paused, fireSignal, weaponItemId, weaponDamage, camera, collision, audio, onHitConfirm, sharedMats]);
 
   // Expose read-only QA telemetry (no spawning/teleporting hacks)
   useEffect(() => {
@@ -696,6 +782,43 @@ export function ZombieSystem({
       }
     }
 
+    // Smart nearest-visible-zombie targeting ring + throttled HUD update
+    targetTimerRef.current += dt;
+    if (targetTimerRef.current >= 0.14) {
+      targetTimerRef.current = 0;
+      const smart = findSmartTarget(24, 0.35);
+      if (targetRingRef.current) {
+        if (smart) {
+          targetRingRef.current.visible = true;
+          targetRingRef.current.position.set(smart.entity.x, smart.entity.y + 0.05, smart.entity.z);
+          const pulse = 1 + Math.sin(t * 7.5) * 0.09;
+          targetRingRef.current.scale.set(pulse, pulse, 1);
+          const mat = targetRingRef.current.material as THREE.MeshBasicMaterial;
+          mat.color.set(smart.dist <= 4.0 ? '#ff6f59' : '#f0b85c');
+        } else {
+          targetRingRef.current.visible = false;
+        }
+      }
+      if (onTargetChange) {
+        const key = smart ? `${smart.entity.id}:${smart.entity.hp}:${Math.round(smart.dist * 2)}:${smart.dist <= 4.0}` : '';
+        if (key !== lastTargetKeyRef.current) {
+          lastTargetKeyRef.current = key;
+          onTargetChange(
+            smart
+              ? {
+                  id: smart.entity.id,
+                  name: smart.entity.arch.name,
+                  hp: smart.entity.hp,
+                  maxHp: smart.entity.maxHp,
+                  dist: smart.dist,
+                  inMelee: smart.dist <= 4.0,
+                }
+              : null
+          );
+        }
+      }
+    }
+
     // Drive adaptive cinematic horror music mood seamlessly from live threat level!
     if (bossNear) audioManager.setMusicMood('boss');
     else if (chasingCount >= 2) audioManager.setMusicMood('chase');
@@ -708,6 +831,10 @@ export function ZombieSystem({
   return (
     <group ref={groupRef} name="ZombieEcosystem">
       <pointLight ref={muzzleLightRef} color="#ffcf88" intensity={0} distance={14} decay={2} />
+      <mesh ref={targetRingRef} rotation={[-Math.PI / 2, 0, 0]} visible={false}>
+        <ringGeometry args={[0.52, 0.68, 28]} />
+        <meshBasicMaterial color="#f0b85c" transparent opacity={0.78} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
       {built.entities.map((z) => (
         <primitive key={z.id} object={z.rig.root} />
       ))}
