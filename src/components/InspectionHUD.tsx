@@ -479,7 +479,7 @@ export function InspectionHUD({
         <button
           id="flashlight-btn"
           onClick={onToggleFlashlight}
-          title="Toggle flashlight (F)"
+          title="Toggle flashlight (L)"
           className="dz-tool-btn"
           style={{
             borderColor: flashlightOn ? 'rgba(255, 224, 150, 0.58)' : 'rgba(100, 118, 138, 0.48)',

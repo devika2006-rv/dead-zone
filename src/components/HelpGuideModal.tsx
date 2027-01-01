@@ -213,9 +213,19 @@ export function HelpGuideModal({ open, onClose, isGameplayPaused }: HelpGuideMod
                 desc="Moves the first-person camera via pointer lock after deploying, or hold Left Mouse Button and drag if pointer lock is released."
               />
               <ControlRow
+                keys={['F']}
+                title="Restore Mouse Look / Resume"
+                desc="Resumes from the Pause Menu or locks the free cursor back into first-person camera rotation while preserving your exact position and view direction."
+              />
+              <ControlRow
+                keys={['L']}
+                title="Toggle Flashlight / Headlights"
+                desc="Switches your handheld flashlight (or SUV headlights while driving) on and off."
+              />
+              <ControlRow
                 keys={['Esc']}
-                title="Pause Menu & Resume Lock"
-                desc="Releases pointer lock, shows the cursor, and opens the Pause Menu (freezing simulation and camera). Clicking Resume restores pointer lock immediately without losing position or state."
+                title="Pause Menu / Free Cursor"
+                desc="Releases pointer lock, shows the cursor, and opens the Pause Menu (freezing simulation, movement, shooting, and camera). Press F or click Resume to lock the cursor back."
               />
             </section>
 

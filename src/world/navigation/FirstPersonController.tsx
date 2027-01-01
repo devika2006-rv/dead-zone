@@ -301,7 +301,7 @@ export function FirstPersonController({
       return;
     }
 
-    if (code === 'KeyF') {
+    if (code === 'KeyL') {
       const next = !flashlightOnRef.current;
       flashlightOnRef.current = next;
       if (spotLightRef.current) spotLightRef.current.visible = next;
@@ -494,8 +494,8 @@ export function FirstPersonController({
     };
     const onMouseMove = (e: MouseEvent) => {
       if (!active || !controlsEnabled) return;
-      if (lockedRef.current || dragRef.current) {
-        if (dragRef.current) dragDistRef.current += Math.hypot(e.movementX, e.movementY);
+      // Rotate camera strictly when pointer lock is active (never while cursor is free!)
+      if (lockedRef.current) {
         const sens = 0.0022 * Math.max(0.35, Math.min(2.4, mouseSensRef.current));
         yawRef.current -= e.movementX * sens;
         pitchRef.current = Math.max(-1.32, Math.min(1.32, pitchRef.current - e.movementY * sens));

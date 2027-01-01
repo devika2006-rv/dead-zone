@@ -166,7 +166,7 @@ export function ActionBar({
           stopBubble(e);
           onFlashlight();
         }}
-        title="Toggle Flashlight (F)"
+        title="Toggle Flashlight (L)"
         className={`dz-action-btn ${flashlightOn ? 'dz-action-btn--on' : ''}`}
       >
         {flashlightOn ? <Flashlight size={18} /> : <FlashlightOff size={18} />}

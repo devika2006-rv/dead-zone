@@ -74,7 +74,7 @@ export function DrivableVehicle({
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
       keysRef.current[e.code] = true;
-      if (driving && e.code === 'KeyF' && !e.repeat) {
+      if (driving && e.code === 'KeyL' && !e.repeat) {
         poseRef.current.headlights = !poseRef.current.headlights;
       }
     };

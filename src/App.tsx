@@ -127,6 +127,7 @@ export function App() {
   const [telemetry, setTelemetry] = useState<PlayerTelemetry>(INITIAL_TELEMETRY);
 
   const canvasWrapRef = useRef<HTMLDivElement>(null);
+  const lockPendingRef = useRef(false);
   const poseRevRef = useRef(0);
   const decoyRevRef = useRef(0);
   const savedWorldPoseRef = useRef<{ pos: [number, number, number]; yaw: number; pitch: number } | null>(null);
@@ -157,14 +158,42 @@ export function App() {
 
   const requestCanvasPointerLock = useCallback(() => {
     const canvas = canvasWrapRef.current?.querySelector('canvas');
-    if (canvas && canvas.requestPointerLock) {
-      try {
-        const res = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
-        if (res && typeof res.catch === 'function') res.catch(() => {});
-      } catch {
-        // Ignore if browser/sandbox denies pointer lock
+    if (!canvas || !canvas.requestPointerLock) return;
+    if (document.pointerLockElement === canvas || lockPendingRef.current) return;
+    lockPendingRef.current = true;
+    try {
+      const res = canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+      if (res && typeof res.then === 'function') {
+        res
+          .then(() => {
+            lockPendingRef.current = false;
+          })
+          .catch(() => {
+            lockPendingRef.current = false;
+          });
+      } else {
+        window.setTimeout(() => {
+          lockPendingRef.current = false;
+        }, 250);
       }
+    } catch {
+      lockPendingRef.current = false;
     }
+  }, []);
+
+  useEffect(() => {
+    const onLockError = () => {
+      lockPendingRef.current = false;
+    };
+    const onLockClear = () => {
+      lockPendingRef.current = false;
+    };
+    document.addEventListener('pointerlockerror', onLockError);
+    document.addEventListener('pointerlockchange', onLockClear);
+    return () => {
+      document.removeEventListener('pointerlockerror', onLockError);
+      document.removeEventListener('pointerlockchange', onLockClear);
+    };
   }, []);
 
   const releasePointerLock = useCallback(() => {
@@ -266,7 +295,7 @@ export function App() {
 
   const handleToggleFlashlightClick = useCallback(() => {
     sound.start();
-    window.__DEAD_ZONE_DEBUG__?.triggerKey('KeyF');
+    window.__DEAD_ZONE_DEBUG__?.triggerKey('KeyL');
   }, [sound]);
 
   const handleConfirmReturnToStart = useCallback(() => {
@@ -433,7 +462,7 @@ export function App() {
       setAiming(false);
       setPanel(null);
       setDriving(true);
-      showToast('Utility SUV: W/S drive · A/D steer · Space brake · F lights · E exit');
+      showToast('Utility SUV: W/S drive · A/D steer · Space brake · L lights · E exit');
     }
   }, [applyPoseOverride, showToast, requestCanvasPointerLock]);
 
@@ -562,6 +591,16 @@ export function App() {
       const target = e.target as HTMLElement | null;
       if (target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
       if (e.repeat) return;
+
+      // Dedicated F shortcut: resume from pause or exit free-cursor mode & restore first-person mouse look
+      if (e.code === 'KeyF' && !hubOpen && panel === null) {
+        e.preventDefault();
+        if (pauseOpen) {
+          setPauseOpen(false);
+        }
+        requestCanvasPointerLock();
+        return;
+      }
 
       if (e.code === 'Escape') {
         e.preventDefault();

@@ -130,7 +130,7 @@ export function CompassAndObjectiveHUD({
           <span>{Math.round(vehicleTel.speed * 3.6)} KM/H</span>
           <span style={{ color: '#e6c17a' }}>FUEL {Math.round(vehicleTel.fuel)}%</span>
           <span style={{ color: '#8ac096' }}>HP {Math.round(vehicleTel.health)}%</span>
-          <span style={{ fontSize: 9, color: '#8ea4bc' }}>E Exit · F Lights</span>
+          <span style={{ fontSize: 9, color: '#8ea4bc' }}>E Exit · L Lights</span>
         </div>
       )}
     </>
