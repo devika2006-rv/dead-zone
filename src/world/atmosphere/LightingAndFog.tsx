@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import type { DynamicWeather } from '../../gameplay/types';
+import type { DynamicWeather, GraphicsQuality } from '../../gameplay/types';
 
 interface LightingAndFogProps {
   worldHour?: number;
   weather?: DynamicWeather;
+  quality?: GraphicsQuality;
 }
 
 /**
  * Optimized dynamic day/night & weather atmosphere (starts dark-night moonlight & dense fog).
- * - Freezes static shadow map after first render (2×–4× FPS boost, zero visual loss!)
- * - Consolidates 20 per-pixel pointLights -> 6 strategically placed moonlight bounce fills
+ * Scales shadow resolution, bounce lights, shafts, and particles directly from GraphicsQuality.
  */
-export function LightingAndFog({ worldHour = 23.2, weather = 'fog' }: LightingAndFogProps) {
+export function LightingAndFog({ worldHour = 23.2, weather = 'fog', quality = 'medium' }: LightingAndFogProps) {
   const dustRef = useRef<THREE.Points>(null);
   const dirLightRef = useRef<THREE.DirectionalLight>(null);
   const lightningTimerRef = useRef(7 + Math.random() * 10);
@@ -223,14 +223,14 @@ export function LightingAndFog({ worldHour = 23.2, weather = 'fog' }: LightingAn
         />
       </sprite>
 
-      {/* Primary Natural Moonlight — casts dramatic long shadows across U-shape, courtyard & parking */}
+      {/* Primary Natural Moonlight — scales shadow map cleanly by graphics quality */}
       <directionalLight
         ref={dirLightRef}
         position={[-46, 68, 54]}
         intensity={moonIntensity}
         color="#acc8eb"
-        castShadow
-        shadow-mapSize={[2048, 2048]}
+        castShadow={quality !== 'low'}
+        shadow-mapSize={quality === 'medium' ? [1024, 1024] : [2048, 2048]}
         shadow-camera-left={-82}
         shadow-camera-right={82}
         shadow-camera-top={82}
@@ -247,26 +247,39 @@ export function LightingAndFog({ worldHour = 23.2, weather = 'fog' }: LightingAn
       {/* Opposing skylight bounce so North-facing town shops, Police Station & East ambulance bay read cleanly */}
       <directionalLight position={[48, 52, -56]} intensity={0.86} color="#82a0c6" />
 
-      {/* Optimized cool moonlight bounce fills (6 lights instead of 20 — huge GPU speedup, identical coverage!) */}
-      <pointLight position={[0, 2.8, -1.8]} intensity={4.0} distance={24} decay={2} color="#84a6cf" />
-      <pointLight position={[-22.5, 6.2, -12.5]} intensity={5.2} distance={26} decay={2} color="#88aad4" />
-      <pointLight position={[22.5, 6.2, -12.5]} intensity={5.2} distance={26} decay={2} color="#88aad4" />
-      <pointLight position={[22.0, 10.6, 12.0]} intensity={4.8} distance={24} decay={2} color="#8cb0dc" />
-      <pointLight position={[27.0, 3.6, 62.0]} intensity={3.8} distance={26} decay={2} color="#84a6cf" />
-      <pointLight position={[-52.0, 3.6, 60.0]} intensity={4.2} distance={34} decay={2} color="#84a6cf" />
+      {/* Cool moonlight bounce fills scaled by GraphicsQuality */}
+      {quality !== 'low' && (
+        <>
+          <pointLight position={[0, 2.8, -1.8]} intensity={4.0} distance={24} decay={2} color="#84a6cf" />
+          <pointLight position={[-22.5, 6.2, -12.5]} intensity={5.2} distance={26} decay={2} color="#88aad4" />
+          <pointLight position={[22.5, 6.2, -12.5]} intensity={5.2} distance={26} decay={2} color="#88aad4" />
+        </>
+      )}
+      {(quality === 'high' || quality === 'ultra') && (
+        <>
+          <pointLight position={[22.0, 10.6, 12.0]} intensity={4.8} distance={24} decay={2} color="#8cb0dc" />
+          <pointLight position={[27.0, 3.6, 62.0]} intensity={3.8} distance={26} decay={2} color="#84a6cf" />
+          <pointLight position={[-52.0, 3.6, 60.0]} intensity={4.2} distance={34} decay={2} color="#84a6cf" />
+        </>
+      )}
 
       {/* Volumetric Moonlight Shafts through broken entrance, wings & collapsed East roof */}
-      <mesh position={[0, 2.2, -3.2]} rotation={[0.55, 0, -0.15]} material={shaftMat}>
-        <coneGeometry args={[2.8, 7.5, 10, 1, true]} />
-      </mesh>
-      <mesh position={[18.6, 10.6, 15.0]} rotation={[0.25, 0, 0.25]} material={shaftMat}>
-        <coneGeometry args={[3.2, 6.2, 10, 1, true]} />
-      </mesh>
-      <mesh position={[-19.0, 6.2, 16.5]} rotation={[-0.6, 0, 0.1]} material={shaftMat}>
-        <coneGeometry args={[1.9, 6.5, 8, 1, true]} />
-      </mesh>
+      {quality !== 'low' && (
+        <>
+          <mesh position={[0, 2.2, -3.2]} rotation={[0.55, 0, -0.15]} material={shaftMat}>
+            <coneGeometry args={[2.8, 7.5, 10, 1, true]} />
+          </mesh>
+          <mesh position={[18.6, 10.6, 15.0]} rotation={[0.25, 0, 0.25]} material={shaftMat}>
+            <coneGeometry args={[3.2, 6.2, 10, 1, true]} />
+          </mesh>
+          <mesh position={[-19.0, 6.2, 16.5]} rotation={[-0.6, 0, 0.1]} material={shaftMat}>
+            <coneGeometry args={[1.9, 6.5, 8, 1, true]} />
+          </mesh>
+        </>
+      )}
 
       {/* Subtle drifting atmospheric fog dust particles */}
+      {quality !== 'low' && (
       <points ref={dustRef} geometry={dustGeo}>
         <pointsMaterial
           color="#a4bdd8"
@@ -277,6 +290,7 @@ export function LightingAndFog({ worldHour = 23.2, weather = 'fog' }: LightingAn
           blending={THREE.AdditiveBlending}
         />
       </points>
+      )}
     </group>
   );
 }

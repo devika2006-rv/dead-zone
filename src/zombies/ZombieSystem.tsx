@@ -44,6 +44,8 @@ interface ZombieEntity {
   deadAt: number;
   decayFactor: number;
   lodTick: number;
+  curSpeed: number;
+  attackStruck: boolean;
 }
 
 interface BloodBurst {
@@ -113,6 +115,7 @@ export function ZombieSystem({
   const targetTimerRef = useRef(0);
   const lastTargetKeyRef = useRef<string>('');
   const muzzleTimerRef = useRef(0);
+  const playerHitGraceRef = useRef(0);
   const compAttackCdRef = useRef(1.8);
   const entitiesRef = useRef<ZombieEntity[]>([]);
   const bloodBurstsRef = useRef<BloodBurst[]>([]);
@@ -123,6 +126,7 @@ export function ZombieSystem({
   const lastDecoyRevRef = useRef(decoyEvent?.rev ?? 0);
   const raycasterRef = useRef(new THREE.Raycaster());
   const centerNdcRef = useRef(new THREE.Vector2(0, 0));
+  const tmpFwdRef = useRef(new THREE.Vector3());
 
   const sharedMats = useMemo(() => {
     const tex = getSharedZombieTextures();
@@ -177,7 +181,9 @@ export function ZombieSystem({
         deathPose: DEATH_POSES[i % DEATH_POSES.length],
         deadAt: 0,
         decayFactor: 0,
-        lodTick: i % 4,
+        lodTick: i % 6,
+        curSpeed: 0,
+        attackStruck: false,
       });
 
       // Subtle environmental bloodstain clue near bosses, lurkers & medical areas
@@ -248,7 +254,7 @@ export function ZombieSystem({
 
   // Shared helper: find nearest visible, wall-unoccluded zombie inside forward cone
   const findSmartTarget = (maxRange: number, minDot: number): { entity: ZombieEntity; dist: number } | null => {
-    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const fwd = tmpFwdRef.current.set(0, 0, -1).applyQuaternion(camera.quaternion);
     let best: ZombieEntity | null = null;
     let bestScore = Infinity;
     let bestDist = 0;
@@ -529,6 +535,7 @@ export function ZombieSystem({
     const px = camera.position.x;
     const py = camera.position.y - 1.65;
     const pz = camera.position.z;
+    playerHitGraceRef.current = Math.max(0, playerHitGraceRef.current - dt);
 
     audio.updateListener(px, camera.position.y, pz, camera.rotation.y);
 
@@ -560,12 +567,12 @@ export function ZombieSystem({
         if (z.arch.tier === 'boss' && dist < 24 && dy < 4.5) bossNear = true;
       }
 
-      // Persistent corpse gradual visual decay
+      // Persistent corpse gradual visual decay (skip distant corpses to save CPU/GPU)
       if (z.state === 'dead') {
-        if (dist < 45) {
+        if (dist < 36) {
           const age = Math.max(0, nowSec - z.deadAt);
           const targetDecay = Math.min(1, age / 90);
-          if (Math.abs(targetDecay - z.decayFactor) > 0.05) {
+          if (Math.abs(targetDecay - z.decayFactor) > 0.06) {
             z.decayFactor = targetDecay;
             z.rig.applyDecay(targetDecay);
           }
@@ -574,10 +581,13 @@ export function ZombieSystem({
         continue;
       }
 
-      // LOD culling: distant zombies hibernate AI ticks smoothly for strong FPS
-      if (dist > 68) continue;
-      if (dist > 34) {
-        z.lodTick = (z.lodTick + 1) % 4;
+      // Hierarchical AI & animation LOD: distant zombies sleep smoothly for steady frame rate
+      if (dist > 64) continue;
+      if (dist > 36) {
+        z.lodTick = (z.lodTick + 1) % 6;
+        if (z.lodTick !== 0) continue;
+      } else if (dist > 19) {
+        z.lodTick = (z.lodTick + 1) % 3;
         if (z.lodTick !== 0) continue;
       }
 
@@ -617,8 +627,11 @@ export function ZombieSystem({
           z.stateTimer = 0;
         }
       } else if (z.state === 'attack') {
-        if (z.stateTimer >= 0.52) {
-          if (sameFloor && dist <= z.arch.attackRange + 0.45) {
+        // 0.00–0.56s wind-up telegraph (player can dodge/retreat!); 0.56s strike check; 0.56–0.92s recovery
+        if (z.stateTimer >= 0.56 && !z.attackStruck) {
+          z.attackStruck = true;
+          if (sameFloor && dist <= z.arch.attackRange + 0.32 && playerHitGraceRef.current <= 0) {
+            playerHitGraceRef.current = 1.15; // prevents multi-zombie instant chain damage
             const parts: ('torso' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg')[] = [
               'torso',
               'leftArm',
@@ -634,7 +647,10 @@ export function ZombieSystem({
               z.arch.infectionAmount
             );
           }
+        }
+        if (z.stateTimer >= 0.92) {
           z.attackCd = z.arch.attackCooldown;
+          z.attackStruck = false;
           z.state = 'chase';
           z.stateTimer = 0;
         }
@@ -651,6 +667,7 @@ export function ZombieSystem({
         }
         if (sameFloor && dist <= z.arch.attackRange && z.attackCd <= 0) {
           z.state = 'attack';
+          z.attackStruck = false;
           z.stateTimer = 0;
           audio.playVocal(z.arch, [z.x, z.y + 1.4, z.z], 'attack');
         } else if (dist > effectiveSight * 1.65 || !sameFloor) {
@@ -686,7 +703,7 @@ export function ZombieSystem({
         }
       }
 
-      // Locomotion with shared spatial-hashed CollisionWorld
+      // Locomotion with smooth acceleration & shared spatial-hashed CollisionWorld
       const movingState =
         z.state === 'chase' || z.state === 'wander' || z.state === 'investigate' || z.state === 'search';
       if (movingState) {
@@ -695,35 +712,42 @@ export function ZombieSystem({
         const dGoal = Math.hypot(dx, dz);
         if (dGoal > 0.65) {
           const baseSpd = z.state === 'chase' ? z.arch.chaseSpeed : z.arch.walkSpeed;
-          const spd = z.crippled ? baseSpd * 0.52 : baseSpd;
-          const nx = z.x + (dx / dGoal) * spd * dt;
-          const nz = z.z + (dz / dGoal) * spd * dt;
+          const targetSpd = z.crippled ? baseSpd * 0.52 : baseSpd;
+          z.curSpeed += (targetSpd - z.curSpeed) * Math.min(1, dt * 3.8);
+          const nx = z.x + (dx / dGoal) * z.curSpeed * dt;
+          const nz = z.z + (dz / dGoal) * z.curSpeed * dt;
           const res = collision.resolveHorizontal(nx, nz, z.y, 0.34, z.arch.isCrawler ? 0.65 : 1.72);
           z.x = res.x;
           z.z = res.z;
           const g = collision.getGroundHeight(z.x, z.z, z.y);
           z.y = g.y;
           const tyaw = Math.atan2(dx, dz);
-          z.yaw += Math.sin(tyaw - z.yaw) * Math.min(1, dt * 6.5);
+          z.yaw += Math.sin(tyaw - z.yaw) * Math.min(1, dt * 5.2);
         } else if (z.state !== 'chase') {
+          z.curSpeed = 0;
           z.state = 'idle';
           z.stateTimer = 0;
         }
-      } else if (z.state === 'attack' || z.state === 'scream') {
-        const tyaw = Math.atan2(px - z.x, pz - z.z);
-        z.yaw += Math.sin(tyaw - z.yaw) * Math.min(1, dt * 8);
+      } else {
+        z.curSpeed *= Math.pow(0.08, dt);
+        if (z.state === 'attack' || z.state === 'scream') {
+          const tyaw = Math.atan2(px - z.x, pz - z.z);
+          z.yaw += Math.sin(tyaw - z.yaw) * Math.min(1, dt * 6.5);
+        }
       }
 
       z.rig.root.position.set(z.x, z.y, z.z);
       z.rig.root.rotation.y = z.yaw;
-      animateZombieRig(z.rig, z.arch, z.state, t, z.phase, z.stateTimer, z.deathPose, z.crippled);
+      if (dist < 46) {
+        animateZombieRig(z.rig, z.arch, z.state, t, z.phase, z.stateTimer, z.deathPose, z.crippled);
+      }
     }
 
     // Update muzzle flash light pulse near camera barrel
     if (muzzleLightRef.current) {
       if (muzzleTimerRef.current > 0) {
         muzzleTimerRef.current = Math.max(0, muzzleTimerRef.current - dt);
-        const fwd = new THREE.Vector3(0, 0, -0.75).applyQuaternion(camera.quaternion);
+        const fwd = tmpFwdRef.current.set(0, 0, -0.75).applyQuaternion(camera.quaternion);
         muzzleLightRef.current.position.copy(camera.position).add(fwd);
         muzzleLightRef.current.intensity = (muzzleTimerRef.current / 0.065) * 16;
       } else {

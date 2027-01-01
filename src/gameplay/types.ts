@@ -69,11 +69,13 @@ export interface AchievementDef {
 }
 
 export type DifficultyMode = 'easy' | 'normal' | 'hardcore';
+export type GraphicsQuality = 'low' | 'medium' | 'high' | 'ultra';
 export type ColorblindMode = 'none' | 'deuteranopia' | 'protanopia' | 'tritanopia';
 export type DynamicWeather = 'fog' | 'rain_light' | 'rain_heavy' | 'storm';
 
 export interface GameSettings {
   difficulty: DifficultyMode;
+  graphicsQuality: GraphicsQuality;
   permadeath: boolean;
   showCompass: boolean;
   showObjectiveHud: boolean;

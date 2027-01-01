@@ -490,23 +490,37 @@ export function animateZombieRig(
   }
 
   if (state === 'attack') {
-    const sw = Math.sin(stateTimer * 10);
     rig.hips.position.y = 0.9;
     rig.hips.rotation.set(0, 0, 0);
-    rig.torso.rotation.set(arch.hunchAngle + 0.26, sw * 0.22, 0);
-    rig.head.rotation.set(-0.18, -sw * 0.14, 0.08);
-    rig.jaw.position.y = -0.095;
-    rig.leftShoulder.rotation.set(-1.35 + sw * 0.65, 0, 0.15);
-    rig.rightShoulder.rotation.set(-1.65 - sw * 0.72, 0, -0.15);
-    rig.leftElbow.rotation.x = -0.4;
-    rig.rightElbow.rotation.x = -0.45;
+    if (stateTimer < 0.56) {
+      // Phase 1: readable wind-up telegraph — pulls back, raises arms high, opens jaw wide!
+      const p = Math.min(1, stateTimer / 0.56);
+      rig.torso.rotation.set(arch.hunchAngle - 0.24 * p, -0.18 * p, 0);
+      rig.head.rotation.set(-0.26 * p, 0.12 * p, 0.06 * p);
+      rig.jaw.position.y = -0.078 - 0.025 * p;
+      rig.leftShoulder.rotation.set(-2.35 * p, 0, 0.34);
+      rig.rightShoulder.rotation.set(-2.45 * p, 0, -0.34);
+      rig.leftElbow.rotation.x = -0.58;
+      rig.rightElbow.rotation.x = -0.62;
+    } else {
+      // Phase 2: lunge strike downward
+      const strike = Math.min(1, (stateTimer - 0.56) / 0.26);
+      rig.torso.rotation.set(arch.hunchAngle + 0.34 * strike, 0.22 * strike, 0);
+      rig.head.rotation.set(-0.14, -0.12 * strike, 0.08);
+      rig.jaw.position.y = -0.098;
+      rig.leftShoulder.rotation.set(-2.35 + 1.55 * strike, 0, 0.12);
+      rig.rightShoulder.rotation.set(-2.45 + 1.65 * strike, 0, -0.12);
+      rig.leftElbow.rotation.x = -0.32;
+      rig.rightElbow.rotation.x = -0.32;
+    }
     return;
   }
 
   const moving = state === 'wander' || state === 'investigate' || state === 'chase' || state === 'search';
   const chasing = state === 'chase';
   const limping = Boolean(arch.isLimping) || crippled;
-  const rate = chasing ? (arch.chaseSpeed > 3.6 ? 11.2 : 7.8) : limping ? 3.8 : 4.6;
+  // Stride rate synchronized with balanced zombie speeds (~30% slower normal zombies!)
+  const rate = chasing ? (arch.chaseSpeed > 2.6 ? 8.2 : 5.6) : limping ? 3.0 : 3.6;
   const amp = chasing ? 0.66 : limping ? 0.34 : 0.38;
   const s = moving ? Math.sin(tt * rate) : Math.sin(tt * 1.4) * 0.08;
   const limpDrop = limping && moving ? Math.max(0, s) * 0.14 : 0;

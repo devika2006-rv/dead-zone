@@ -23,6 +23,7 @@ const WORLD_KEY = 'dead_zone_world_state_v1';
 
 const DEFAULT_SETTINGS: GameSettings = {
   difficulty: 'normal',
+  graphicsQuality: 'medium',
   permadeath: false,
   showCompass: true,
   showObjectiveHud: true,

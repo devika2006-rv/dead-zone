@@ -20,7 +20,7 @@ import { CharacterSelectStation } from './hospital/CharacterSelectStation';
 import { ZombieSystem } from '../zombies/ZombieSystem';
 import { DrivableVehicle } from '../gameplay/DrivableVehicle';
 import type { VehicleTelemetry } from '../gameplay/DrivableVehicle';
-import type { DynamicWeather } from '../gameplay/types';
+import type { DynamicWeather, GraphicsQuality } from '../gameplay/types';
 import type { ZombieAudioManager } from '../zombies/zombieAudio';
 import type { ZombieHitResult } from '../zombies/types';
 import type { TargetedZombieInfo } from '../components/ActionBar';
@@ -91,6 +91,7 @@ interface DeadZoneSceneProps {
   onDriveDistance: (meters: number) => void;
   worldHour?: number;
   weather?: DynamicWeather;
+  graphicsQuality?: GraphicsQuality;
   decoyEvent?: { x: number; y: number; z: number; rev: number } | null;
 }
 
@@ -158,6 +159,7 @@ export const DeadZoneScene = memo(function DeadZoneScene({
   onDriveDistance,
   worldHour = 23.2,
   weather = 'fog',
+  graphicsQuality = 'medium',
   decoyEvent = null,
 }: DeadZoneSceneProps) {
   const companionNodesRef = useRef<CompanionCombatNode[]>([]);
@@ -214,7 +216,7 @@ export const DeadZoneScene = memo(function DeadZoneScene({
 
   return (
     <>
-      <LightingAndFog worldHour={worldHour} weather={weather} />
+      <LightingAndFog worldHour={worldHour} weather={weather} quality={graphicsQuality} />
       <primitive object={world.terrainGroup} />
       <primitive object={world.courtyardGroup} />
       <primitive object={world.hospitalGroup} />

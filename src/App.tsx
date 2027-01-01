@@ -782,11 +782,15 @@ export function App() {
     );
   }
 
+  const gfxQuality = gameSettings.graphicsQuality ?? 'medium';
+  const canvasDpr: number | [number, number] =
+    gfxQuality === 'low' ? 0.85 : gfxQuality === 'medium' ? 1.0 : gfxQuality === 'high' ? [1, 1.35] : [1, 1.75];
+
   return (
     <div ref={canvasWrapRef} className="dz-root" style={colorblindFilter ? { filter: colorblindFilter } : undefined}>
       <Canvas
-        shadows
-        dpr={[1, 1.5]}
+        shadows={gfxQuality !== 'low'}
+        dpr={canvasDpr}
         camera={{ fov: 66, near: 0.12, far: 540, position: PLAYER.spawn.position }}
         gl={{
           antialias: true,
@@ -851,6 +855,7 @@ export function App() {
           onDriveDistance={recordDriveDistance}
           worldHour={worldHour}
           weather={weather}
+          graphicsQuality={gfxQuality}
           decoyEvent={decoyEvent}
         />
       </Canvas>

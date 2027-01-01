@@ -8,7 +8,7 @@ import {
   TRADE_OFFERS,
 } from '../gameplay/gameData';
 import { useGameplay } from '../gameplay/GameplayStore';
-import type { ColorblindMode, DifficultyMode, DynamicWeather, GameplayTab, ResourceStock } from '../gameplay/types';
+import type { ColorblindMode, DifficultyMode, DynamicWeather, GameplayTab, GraphicsQuality, ResourceStock } from '../gameplay/types';
 
 interface GameplayPanelsProps {
   open: boolean;
@@ -367,6 +367,23 @@ export function GameplayPanels({
                         onClick={() => g.updateSettings({ difficulty: d })}
                       >
                         {d}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div style={{ fontSize: 9, letterSpacing: '0.2em', color: '#8fa4bc', marginBottom: 5 }}>GRAPHICS QUALITY</div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {(['low', 'medium', 'high', 'ultra'] as GraphicsQuality[]).map((q) => (
+                      <button
+                        key={q}
+                        id={`gfx-btn-${q}`}
+                        className="dz-tool-btn"
+                        style={{ flex: 1, height: 28, borderColor: (g.settings.graphicsQuality ?? 'medium') === q ? '#e2e8f0' : undefined }}
+                        onClick={() => g.updateSettings({ graphicsQuality: q })}
+                      >
+                        {q}
                       </button>
                     ))}
                   </div>
